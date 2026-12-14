@@ -1,28 +1,27 @@
 # MES Server — STATUS
 
-**마지막 갱신일**: 2026-08-20 (PR #9 머지 반영)
+**마지막 갱신일**: 2026-12-14 (PR #21 머지 반영)
 
 ## 인프라
 
 | 항목 | 값 |
 |---|---|
-| 실가동 서버 | **oci-arm2** (`144.24.66.68`, RAM 5.5G / Disk 30G 48%) |
-| 백엔드 | `mes.service` (systemd, 네이티브 jar, 포트 **8086**) |
-| 시뮬레이터 | `mes-simulator.service` |
-| 프론트 | React 정적 → `/var/www/mes-client`, nginx `migrated-mes.conf` |
-| DB | MySQL 8 `mes_db` (arm2 로컬, `127.0.0.1:3306` 루프백 바인딩) |
-| Cache | Redis 7 (arm2 로컬, `127.0.0.1:6379`) |
-| 도메인 | https://mes.luma200ok.com (Cloudflare → arm2 단독) |
-| 시크릿 | arm2 `/etc/app-secrets/mes.env` |
-| CI/CD | `.github/workflows/deploy.yml` — main push → test → bootJar → scp → `systemctl restart` + `/actuator/health` 체크 |
+| 실가동 서버 | **홈서버**(`ssh jb`) — docker compose 스택 `mes-home` (`deploy/home/compose.yml`) |
+| 웹 | 컨테이너 `mes`(서비스 `mes-web`, nginx) — React 화면 + `/api`·`/actuator`·Swagger 를 백엔드로 프록시, 포트 8086 |
+| 백엔드 | 컨테이너 `mes-backend`(서비스 `mes-app`), 8086 (호스트 `127.0.0.1:8086` 만 publish) |
+| 시뮬레이터 | 컨테이너 `mes-simulator` → `http://mes-app:8086` |
+| DB / Cache | 공유망 `shared-net` 의 `db-mysql`(MySQL 8 `mes_db`) · `db-redis`(Redis 7) |
+| 도메인 | https://mes.luma200ok.com — Cloudflare Tunnel(대시보드 관리형) → `http://mes:8086` |
+| 시크릿 | 홈서버 `/home/jb/srv/mes/.env` |
+| CI/CD | `.github/workflows/deploy-home.yml` — main push → self-hosted 러너 → `mes-deploy up`(origin/main 빌드·기동) → 헬스체크. 구 `deploy.yml`(OCI)은 disable |
 | 스키마 관리 | **Flyway** (`src/main/resources/db/migration`), 운영 baseline v1, `ddl-auto: validate` |
-| 조회 헬퍼 | arm2 `/usr/local/bin/mes` — **미설치(설치 예정)**. `mes schema` / `mes sql "<q>"` / `mes tables` / `mes counts` / `mes health` / `mes log [n]` |
 
-> ⚠️ **arm1 잔재**: `mes.service`(failed) · `/var/www/mes-client`(07-02) · `migrated-mes.conf` 가 남아 있음.
-> arm1 origin 직결 시 `/api` 가 502. 정리 필요 (아래 P1).
+> ⚠️ 터널이 컨테이너 이름 `mes` 를 가리킨다 — 웹 컨테이너 이름을 바꾸면 사이트가 끊긴다.
 
 ## 마지막 머지 PR
 
+- **#21** `fix: 홈서버 이전 때 빠진 React 화면을 nginx 컨테이너로 복구` (2026-12-14, Closes #20)
+  - 이전 때 프론트 배포가 빠져 `/` 404 → 웹 컨테이너 추가, 터널 대시보드 무변경
 - **#9** `feat: Flyway 도입 + 운영 스키마 baseline, ddl-auto validate 전환` (2026-08-20, Closes #8)
   - `V1__baseline.sql` = 운영 실덤프 8테이블. 운영은 `type=BASELINE` 기록만, DDL 미실행 확인
   - `ddl-auto: update` → `validate` (전 프로파일)
