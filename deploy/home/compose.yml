@@ -31,7 +31,8 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
-    container_name: mes
+    # 컨테이너명 mes 는 웹(mes-web)이 넘겨받았다(#20) — 터널 인그레스 http://mes:8086 이 화면 쪽으로 가야 하므로.
+    container_name: mes-backend
     restart: unless-stopped
     # 메모리 상한 — OOM killer는 원인 제공자가 아니라 그 순간 점수가 가장 높은 프로세스를 죽이므로,
     # 상한 없는 컨테이너의 폭주가 같은 호스트의 무관한 컨테이너를 죽일 수 있다(홈서버 24개 컨테이너 전수 상한 없음, 2026-08-23).
@@ -106,10 +107,38 @@ services:
         max-size: "10m"
         max-file: "3"
     environment:
-      MES_BASE_URL: http://mes:8086
+      # 웹(nginx) 경유 없이 백엔드 직결 — 서비스 키 mes-app 은 default 망 별칭(#20)
+      MES_BASE_URL: http://mes-app:8086
       MES_SENSOR_API_KEY: ${MES_SENSOR_API_KEY:?required}
     networks:
       - default
     depends_on:
       mes-app:
         condition: service_healthy
+
+  # 웹(React 화면 + 백엔드 프록시) — #20. 홈서버 이전 때 OCI 의 nginx 정적 서빙이 빠져 / 가 404 였다.
+  # 터널 인그레스(대시보드 관리형)가 http://mes:8086 을 가리키므로 container_name mes · 8086 을 넘겨받아
+  # 대시보드 변경 없이 화면이 붙는다. 서비스 키는 공유망 충돌 회피용 고유명(home-infra#15).
+  mes-web:
+    build:
+      context: ../..
+      dockerfile: deploy/home/Dockerfile.web
+    container_name: mes
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - default
+      - shared-net
+    # 백엔드를 먼저 재생성해야 옛 컨테이너가 쓰던 이름 mes 가 비워진다 — healthy 조건은 걸지 않는다
+    # (백엔드 기동 중엔 화면만 먼저 뜨고 API 는 잠시 502, 백엔드 실패가 화면까지 막지 않게).
+    depends_on:
+      mes-app:
+        condition: service_started
